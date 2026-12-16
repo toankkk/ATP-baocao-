@@ -1035,6 +1035,34 @@ dialog::backdrop{background:#0008}
    "proposal": "Thay vòi, đầu phun trong đợt sau",
    "progress": 100
   }
+ },
+ "requests": {
+  "q1": {
+   "type": "mua",
+   "title": "Mua hàng dự phòng bảo dưỡng quý 1/2027",
+   "customerId": "unipac",
+   "detail": "Căn cứ số thay thế năm 2025 của khách, dự phòng thêm 10%. (Đề xuất mẫu để thử duyệt)",
+   "items": [
+    {
+     "name": "Đầu báo cháy khói",
+     "brand": "Hochiki",
+     "spec": "SLV-E · 24VDC",
+     "qty": 7,
+     "unit": "Cái"
+    },
+    {
+     "name": "Bình chữa cháy MFZL4",
+     "brand": "Tomoken",
+     "spec": "MFZL4 · 4kg ABC",
+     "qty": 14,
+     "unit": "Bình"
+    }
+   ],
+   "needGd": true,
+   "status": "cho_tp",
+   "by": "Sale mẫu",
+   "at": 1797418967090
+  }
  }
 };</script>
 <script>// Bản dùng thử chạy hoàn toàn trên máy: dữ liệu lưu trong trình duyệt (localStorage), không cần mạng hay tài khoản.
@@ -1063,6 +1091,7 @@ dialog::backdrop{background:#0008}
     DB.reports = DB.reports || {}; for (const [id, r] of Object.entries(sd.reports || {})) if (!DB.reports[id]) DB.reports[id] = JSON.parse(JSON.stringify(r));
     for (const [id, c] of Object.entries(sd.customers || {})) { const mine = (DB.customers || {})[id]; if (!mine || !Array.isArray(mine.equipment)) continue;
       for (const e of mine.equipment) { const m = (c.equipment || []).find((x) => x.name === e.name && x.system === e.system); if (m && !e.brand && m.brand) { e.brand = m.brand; e.model = m.model || ''; e.size = m.size || ''; } } } }
+  if (!DB.requests && window.ATP_SEED) DB.requests = JSON.parse(JSON.stringify(window.ATP_SEED.requests || {}));
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { console.warn('Bộ nhớ trình duyệt đầy', e); } };
   save();
   window.ATP_DEMO_RESET = () => { localStorage.removeItem(KEY); localStorage.removeItem('atp-demo-blobs'); localStorage.removeItem('atp-me'); localStorage.removeItem('atp-mode'); location.hash = ''; location.reload(); };
@@ -1147,7 +1176,7 @@ const SLA={khan:{label:'Khẩn cấp',ack:15,arrive:240,done:1440,ex:'Bơm khôn
            thuong:{label:'Thường',ack:120,arrive:4320,done:10080,ex:'Đèn exit hỏng, bình hết hạn, vòi rò'}};
 const TYPES=['Bảo dưỡng','Thi công','Sửa chữa','Phát sinh','Bảo dưỡng hoàn thiện'];
 const tagCls=t=>t.startsWith('Thi')?'tc':t.startsWith('Bảo')?'bd':'sc';
-const S={contracts:[],repl:[],projects:[],pweek:[],pReps:[],myJobs:[],leaves:[],db:null,cust:{},tickets:[],jobs:[],settings:{leads:[],areas:[]},week:[],helpers:[],mine:[],date:today(),reports:[],att:[],rdate:today(),view:'home',ready:false,canWrite:true};
+const S={reqs:[],contracts:[],repl:[],projects:[],pweek:[],pReps:[],myJobs:[],leaves:[],db:null,cust:{},tickets:[],jobs:[],settings:{leads:[],areas:[]},week:[],helpers:[],mine:[],date:today(),reports:[],att:[],rdate:today(),view:'home',ready:false,canWrite:true};
 let toastT;
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600)}
 async function guard(p,okMsg){try{await p;if(okMsg)toast(okMsg)}catch(e){toast(e&&e.code==='invalid_argument'?'Bạn chưa có quyền sửa dữ liệu này':'Chưa lưu được, thử lại sau');console.error(e)}}
@@ -1515,7 +1544,9 @@ function helperForm(h){
 
 /* ---------- Phân việc (HT8) và Danh mục công trình (HT9) ---------- */
 function isSale(n){return!!n&&(isManager(n)||(S.settings.sales||[]).includes(n))}
-function isManager(n){return!!n&&((window.ATP_IS_OFFICE&&window.ATP_IS_OFFICE())||(S.settings.managers||['Linh']).includes(n))}
+function vpOpen(){return F.khoi==='vp'&&!S.settings.permOn}
+function isDirector(n){return!!n&&(vpOpen()||(S.settings.directors||[]).includes(n))}
+function isManager(n){return!!n&&(vpOpen()||(window.ATP_IS_OFFICE&&window.ATP_IS_OFFICE())||(S.settings.managers||['Linh']).includes(n))}
 function mainList(){const a=window.ATP_STAFF_NAMES?window.ATP_STAFF_NAMES():[];return[...new Set([...a,...people()])].sort((x,y)=>x.localeCompare(y,'vi'))}
 function hName(h){return h.alias||h.name}
 function helperList(){return S.helpers.filter(h=>h.active!==false).map(hName).sort((a,b)=>a.localeCompare(b,'vi'))}
@@ -1553,10 +1584,10 @@ function conflicts(d){const js=S.pweek.filter(j=>j.date===d),cnt={},out=[];
   for(const j of js){const p=projOf(j);if(p&&p.endPlan&&d>p.endPlan&&p.status!=='xong')out.push(j.site+': đã quá ngày dự kiến xong '+dmy(p.endPlan))}
   return out}
 function rPlanW(top){const el=$('#fieldApp');if(!isManager(F.me)&&isSale(F.me)){F.scr='sale';return rSale(top)}if(!isManager(F.me)){el.innerHTML=top+`<div class="card"><h3 style="margin-top:0">Chưa có quyền phân việc</h3><p>Tài khoản <b>${esc(F.me)}</b> chưa được giao quyền tạo công trình, phân việc. Nhờ mr Linh thêm tên bạn ở Danh mục công trình → "Người được phân việc".</p><p class="meta">Trong lúc chờ, bạn vẫn xem được Lịch tuần dự kiến.</p></div>`;bindTop();return}
-  ensurePlan();const wk=weekOf(F.pday),D=parseYmd(F.pday);
+  ensurePlan();subReq();const wk=weekOf(F.pday),D=parseYmd(F.pday);
   const js=S.pweek.filter(j=>j.date===F.pday).sort((a,b)=>(a.type||'').localeCompare(b.type||'','vi')||(a.site||'').localeCompare(b.site||'','vi'));
   const warn=conflicts(F.pday);
-  el.innerHTML=top+`<div class="row"><h2 class="sp" style="margin:0">Phân việc · tuần ${isoWeek(D)}</h2><button class="sm" id="plProj">Danh mục công trình</button></div>
+  el.innerHTML=top+`<div class="row"><h2 class="sp" style="margin:0">Phân việc · tuần ${isoWeek(D)}</h2>${reqBtn()}<button class="sm" id="plProj">Danh mục công trình</button></div>
    <div class="row" style="margin:10px 0;flex-wrap:nowrap;gap:4px"><button class="sm" id="plPrev" aria-label="Tuần trước" style="padding:0 8px">‹</button>
     <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;flex:1">${wk.map(d=>{const x=parseYmd(d),n=S.pweek.filter(j=>j.date===d).length;
       return `<button class="sm ${d===F.pday?'pri':''}" data-pd="${d}" style="padding:6px 0;min-width:0;display:flex;flex-direction:column;align-items:center;line-height:1.25;${d===today()&&d!==F.pday?'outline:2px solid var(--gold);':''}"><b>${thu(d)}</b><span style="font-size:12px">${pad(x.getDate())}/${pad(x.getMonth()+1)}</span><span style="font-size:11px">${n?n+' việc':'trống'}</span></button>`}).join('')}</div>
@@ -1671,11 +1702,11 @@ const custName=id=>(S.cust[id]||{}).name||'';
 const eqSpec=e=>[e.model,e.size].filter(Boolean).join(' · ');
 const nkey=s=>key(String(s||'').replace(/\s+/g,' '));
 function rSale(top){const el=$('#fieldApp');if(!isSale(F.me)){F.scr='att';return rAtt(top)}subSale();
-  const tabs=[['hd','1. Hợp đồng'],['tb','2. Khối lượng, hãng thiết bị'],['dp','3. Dự phòng mua hàng']];
+  const tabs=[['hd','1. Hợp đồng'],['tb','2. Khối lượng, hãng thiết bị'],['dp','3. Dự phòng mua hàng'],['gd','4. Gửi duyệt']];subReq();
   el.innerHTML=top+`<div class="row"><h2 class="sp" style="margin:0">Anh em sale</h2>${window.ATP_IS_OFFICE?'':(isManager(F.me)?'<button class="sm" id="slMgr">Người làm sale</button>':'')}</div>
    <div class="seg" style="margin:10px 0">${tabs.map(([k,t])=>`<button class="sm ${F.stab===k?'on':''}" data-st="${k}">${t}</button>`).join('')}</div>
    <label for="slC">Khách hàng, công trình</label><select id="slC"><option value="">${F.stab==='tb'?'Chọn khách hàng…':'Tất cả khách hàng'}</option>${custOptions(F.scust)}</select>
-   <div id="slBody" style="margin-top:12px">${F.stab==='hd'?saleHd():F.stab==='tb'?saleTb():saleDp()}</div>`;
+   <div id="slBody" style="margin-top:12px">${F.stab==='hd'?saleHd():F.stab==='tb'?saleTb():F.stab==='gd'?saleGd():saleDp()}</div>`;
   bindTop();const mg=$('#slMgr');if(mg)mg.onclick=saleMgrDlg;
   for(const b of el.querySelectorAll('[data-st]'))b.onclick=()=>{F.stab=b.dataset.st;render()};
   $('#slC').onchange=e=>{F.scust=e.target.value;render()};
@@ -1686,8 +1717,9 @@ function rSale(top){const el=$('#fieldApp');if(!isSale(F.me)){F.scr='att';return
     for(const tr of el.querySelectorAll('[data-eq]'))tr.onclick=()=>{const[f,i]=tr.dataset.eq.split(':');eqForm(c,f,+i)};
     for(const tr of el.querySelectorAll('[data-pj]'))tr.onclick=()=>projForm(S.projects.find(p=>p.id===tr.dataset.pj))}
     for(const tr of el.querySelectorAll('[data-rp]'))tr.onclick=()=>replForm(S.repl.find(r=>r.id===tr.dataset.rp))}
+  if(F.stab==='gd'){on('#gdAdd',()=>reqForm({type:'khac',customerId:F.scust}));for(const b of el.querySelectorAll('[data-rq]'))b.onclick=()=>reqForm(S.reqs.find(r=>r.id===b.dataset.rq))}
   if(F.stab==='dp'){const y=$('#dpY');if(y)y.onchange=()=>{F.sYear=+y.value;render()};const p=$('#dpP');if(p)p.onchange=()=>{F.sPct=Math.max(0,+p.value||0);render()};
-    on('#dpX',exportForecast);on('#dpR',()=>replForm({customerId:F.scust,date:(F.sYear-1)+'-'+today().slice(5)}));
+    on('#dpX',exportForecast);on('#dpG',()=>{const{rows}=forecast();if(!rows.length)return toast('Chưa có thiết bị nào để đề xuất mua');reqForm({type:'mua',customerId:F.scust,needGd:true,title:'Mua hàng dự phòng bảo dưỡng '+F.sYear+(F.scust?' · '+custName(F.scust):''),detail:'Căn cứ số thay thế năm '+(F.sYear-1)+', dự phòng thêm '+F.sPct+'%.',items:rows.map(x=>({name:x.name,brand:x.brand,spec:[x.model,x.size].filter(Boolean).join(' · '),qty:x.buy,unit:x.unit}))})});on('#dpR',()=>replForm({customerId:F.scust,date:(F.sYear-1)+'-'+today().slice(5)}));
     for(const b of el.querySelectorAll('[data-fromrep]'))b.onclick=()=>{const[rid,i]=b.dataset.fromrep.split('|');const r=(lyReps[F.sYear-1].list||[]).find(x=>x.id===rid);if(!r)return;const line=(r.broken||'').split('\n').map(x=>x.trim()).filter(Boolean)[+i]||'';
       const c=S.cust[r.siteId];const m=c&&(c.equipment||[]).find(e=>line&&nkey(line).includes(nkey(e.name)));
       const qm=line.match(/\((\d+)\s*([^)\d]*)\)/);
@@ -1709,7 +1741,7 @@ function contractForm(c){c=c||{};const isNew=!c.id;
    <label for="ctO">Ghi chú (người liên hệ, điều kiện thanh toán không ghi số tiền…)</label><textarea id="ctO" rows="2">${esc(c.note||'')}</textarea>
    <label>File hợp đồng (scan, PDF)</label><div id="ctFl">${(c.files||[]).map(f=>`<div class="row"><a class="sp" href="${esc(ATP_BLOB(f.id))}" target="_blank" rel="noopener">${esc(f.name)}</a><button type="button" class="sm" data-rmf="${esc(f.id)}">Gỡ</button></div>`).join('')||'<div class="meta">Chưa có file.</div>'}</div>
    <input type="file" id="ctFi" accept="application/pdf,image/*" multiple style="margin-top:6px">
-   <div class="row" style="margin-top:14px">${isNew?'':'<button type="button" class="sm" id="ctDel">Xóa</button><button type="button" class="sm" id="ctPj">Tạo công trình từ HĐ</button>'}<span class="sp"></span><button class="pri" type="submit">Lưu</button></div></form>`,'HT10.1');
+   <div class="row" style="margin-top:14px">${isNew?'':'<button type="button" class="sm" id="ctDel">Xóa</button><button type="button" class="sm" id="ctPj">Tạo công trình từ HĐ</button><button type="button" class="sm" id="ctG">Gửi duyệt</button>'}<span class="sp"></span><button class="pri" type="submit">Lưu</button></div></form>`,'HT10.1');
   let files=[...(c.files||[])];
   for(const b of document.querySelectorAll('[data-rmf]'))b.onclick=()=>{files=files.filter(f=>f.id!==b.dataset.rmf);b.parentElement.remove()};
   const data=()=>({customerId:$('#ctC').value,no:$('#ctN').value.trim(),type:$('#ctT').value.trim()||'Bảo dưỡng',signed:$('#ctS').value,visits:$('#ctV').value.trim(),from:$('#ctF').value,to:$('#ctE').value,scope:$('#ctW').value.trim(),note:$('#ctO').value.trim()});
@@ -1719,6 +1751,7 @@ function contractForm(c){c=c||{};const isNew=!c.id;
     const out={...c,...d,files,updatedBy:F.me,updatedAt:Date.now()};delete out.id;closeDlg();
     await guard(isNew?S.db.collection('contracts').add({...out,createdBy:F.me}):S.db.doc('contracts/'+c.id).set(out),'Đã lưu hợp đồng')};
   const del=$('#ctDel');if(del)del.onclick=async()=>{if(del.dataset.ok!=='1'){del.dataset.ok='1';del.textContent='Bấm lần nữa để xóa';return}closeDlg();await guard(S.db.doc('contracts/'+c.id).delete(),'Đã xóa hợp đồng')};
+  const cg=$('#ctG');if(cg)cg.onclick=()=>{const d=data();reqForm({type:'hopdong',contractId:c.id,customerId:d.customerId,needGd:false,makeProject:/thi công/i.test(d.type),title:'Hợp đồng '+(d.no||'')+' · '+custName(d.customerId),detail:[d.type,d.from&&d.to?'Hiệu lực '+dmy(d.from)+' – '+dmy(d.to):'',d.visits?d.visits+' lần BD/năm':'',d.scope].filter(Boolean).join('\n')})};
   const pj=$('#ctPj');if(pj)pj.onclick=()=>{const d=data();const cu=S.cust[d.customerId]||{};
     projForm({name:(/thi công/i.test(d.type)?'Ctrình ':'')+(cu.name||'').replace(/^(Cty|Công ty)\s+/i,''),type:/thi công/i.test(d.type)?'Thi công':d.type,status:'dang',customerId:d.customerId,address:cu.address||'',mapUrl:cu.mapUrl||'',start:d.from||today(),endPlan:d.to||'',volume:d.scope,contractId:c.id})}}
 function saleTb(){const c=S.cust[F.scust];
@@ -1785,7 +1818,7 @@ function saleDp(){const{ly,cs,rp,rows}=forecast();loadYearReps(ly);const L=lyRep
   const tks=S.tickets.filter(t=>ids.has(t.customerId)&&new Date(t.createdAt).getFullYear()===ly);
   const per=cs.map(c=>{const rr=reps.filter(r=>r.siteId===c.id);return{c,days:new Set(rr.map(r=>r.date)).size,eq:(c.equipment||[]).reduce((a,e)=>a+(+e.qty||0),0),brk:rr.reduce((a,r)=>a+(r.broken||'').split('\n').filter(x=>x.trim()).length,0),rep:rp.filter(r=>r.customerId===c.id).reduce((a,r)=>a+(+r.qty||0),0),tk:tks.filter(t=>t.customerId===c.id).length}}).filter(x=>x.days||x.rep||x.brk||x.tk);
   const y0=new Date().getFullYear();
-  return `<div class="row" style="gap:10px;align-items:flex-end"><div><label for="dpY">Đợt bảo dưỡng năm</label><select id="dpY">${[y0-1,y0,y0+1].map(y=>`<option ${y===F.sYear?'selected':''}>${y}</option>`).join('')}</select></div><div><label for="dpP">Dự phòng thêm (%)</label><input id="dpP" inputmode="numeric" style="width:90px" value="${esc(F.sPct)}"></div><span class="sp"></span><button class="sm" id="dpR">+ Ghi thay thế ${ly}</button><button class="pri sm" id="dpX">Xuất Excel</button></div>
+  return `<div class="row" style="gap:10px;align-items:flex-end"><div><label for="dpY">Đợt bảo dưỡng năm</label><select id="dpY">${[y0-1,y0,y0+1].map(y=>`<option ${y===F.sYear?'selected':''}>${y}</option>`).join('')}</select></div><div><label for="dpP">Dự phòng thêm (%)</label><input id="dpP" inputmode="numeric" style="width:90px" value="${esc(F.sPct)}"></div><span class="sp"></span><button class="sm" id="dpR">+ Ghi thay thế ${ly}</button><button class="pri sm" id="dpX">Xuất Excel</button><button class="pri sm" id="dpG">Gửi duyệt mua hàng</button></div>
    <p class="note">Căn cứ năm ${ly}: số thiết bị đã thay, số đang lắp ở khách (sổ thiết bị), báo cáo hỏng của anh em và phiếu báo hỏng. Đề xuất mua = số đã thay năm ${ly} cộng ${esc(F.sPct)}% dự phòng, làm tròn lên.</p>
    <h3>Đề xuất mua hàng cho đợt bảo dưỡng ${F.sYear}</h3><div class="card scroll"><table class="stack"><thead><tr><th>Thiết bị</th><th>Hãng</th><th>Model · kích cỡ</th><th class="n">Đã thay ${ly}</th><th class="n">Đang lắp</th><th class="n">Tỷ lệ thay</th><th class="n">Đề xuất mua</th></tr></thead><tbody>
    ${rows.map(x=>`<tr><td><b>${esc(x.name)}</b><div class="meta">${x.nCust} khách</div></td><td>${esc(x.brand)}</td><td>${esc([x.model,x.size].filter(Boolean).join(' · '))}</td><td class="n">${x.qty} ${esc(x.unit)}</td><td class="n">${x.inst||''}</td><td class="n">${x.rate!=null?(Math.round(x.rate*1000)/10)+'%':''}</td><td class="n"><b>${x.buy} ${esc(x.unit)}</b></td></tr>`).join('')||`<tr><td colspan="7" class="empty">Chưa có thiết bị nào được ghi thay thế năm ${ly}. Ghi ở mục 2 (bấm thiết bị → Ghi thay thế) hoặc từ danh sách hỏng anh em báo bên dưới.</td></tr>`}</tbody></table></div>
@@ -1815,6 +1848,85 @@ async function exportForecast(){const dl=await claude.use('downloads');if(!dl)re
 function saleMgrDlg(){openDlg('Người làm sale',`<p class="note">Mỗi dòng một tên, đúng tên đăng nhập app. Những người này vào được mục Anh em sale (người phân việc tự có quyền).</p><textarea id="slT" rows="5">${esc((S.settings.sales||[]).join('\n'))}</textarea>
    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="pri" id="slOk">Lưu</button></div>`,'HT10.5');
   $('#slOk').onclick=async()=>{const l=$('#slT').value.split('\n').map(x=>x.trim()).filter(Boolean);closeDlg();await guard(S.db.doc('settings/main').set({...S.settings,sales:l}),'Đã lưu')}}
+/* ---------- Khối văn phòng (HT1.1) + đề xuất gửi duyệt (HT10.6, HT11) ---------- */
+const RQT={mua:'Mua hàng',hopdong:'Hợp đồng, công trình',khac:'Đề xuất khác'};
+const RQS={cho_tp:'Chờ trưởng phòng duyệt',cho_gd:'Chờ giám đốc duyệt',duyet:'Đã duyệt',tuchoi:'Bị từ chối'};
+const rqCls=st=>st==='duyet'?'ok-t':st==='tuchoi'?'bad-t':'warn-t';
+let unReq=null;
+function subReq(){if(unReq||!S.db)return;unReq=1;S.db.collection('requests').onSnapshot(s=>{S.reqs=s.docs.map(d=>({id:d.id,...d.data()}));notifyReq();render()},err)}
+function canApprove(r){return r.status==='cho_tp'?isManager(F.me):r.status==='cho_gd'?isDirector(F.me):false}
+const myPending=()=>S.reqs.filter(canApprove);
+function reqBtn(){const n=myPending().length;return `<button class="sm ${n?'pri':''}" data-goduyet="1">Duyệt đề xuất${n?' ('+n+')':''}</button>`}
+function notifyReq(){if(!F.me)return;const k='atp-reqseen-'+key(F.me);let seen={};try{seen=JSON.parse(localStorage.getItem(k)||'{}')}catch(e){}let ch=false;
+  for(const r of S.reqs){let msg='';if(r.by===F.me&&['duyet','tuchoi','cho_gd'].includes(r.status))msg=RQS[r.status];else if(canApprove(r)&&!vpOpen())msg='Có đề xuất cần bạn duyệt';if(!msg)continue;
+    const sig=r.status;if(seen[r.id]===sig)continue;seen[r.id]=sig;ch=true;if(typeof remindNotify==='function')remindNotify({slot:'req-'+r.id+'-'+sig,title:msg,body:(r.title||'')+(r.by&&r.by!==F.me?' · '+r.by:'')})}
+  if(ch)try{localStorage.setItem(k,JSON.stringify(seen))}catch(e){}}
+function rVpHome(top){const el=$('#fieldApp');subReq();const n=myPending().length,mine=S.reqs.filter(r=>r.by===F.me&&r.status!=='duyet'&&r.status!=='tuchoi').length;
+  el.innerHTML=top+`<h2 style="margin-bottom:0">Khối văn phòng</h2><div class="meta">Chào ${esc(F.me)}. Chọn phần việc của bạn.</div>
+   ${vpOpen()?'<div class="card" style="margin-top:10px;border:2px dashed var(--gold)"><b>Đang mở để xem thử:</b> ai vào khối văn phòng cũng mở được cả 2 mục và nút duyệt. Khi chốt giao diện sẽ bật phân quyền (ở màn Duyệt đề xuất → "Người duyệt").</div>':''}
+   <div class="big" style="grid-template-columns:1fr"><button class="tc" id="vpPlan">Trưởng phòng chia việc<small>Kế hoạch tuần, phân thợ chính, thợ phụ, vật tư · danh mục công trình</small></button>
+   <button class="bd" id="vpSale" style="background:var(--gold);border-color:var(--gold);color:#1f2170">Anh em sale<small>Hợp đồng · hãng thiết bị · dự phòng mua hàng · gửi duyệt (cả trưởng phòng sale)</small></button></div>
+   <div class="card" style="margin-top:12px"><div class="row"><div class="sp"><b>Đề xuất gửi duyệt</b><div class="meta">${n?n+' đề xuất đang chờ bạn duyệt':'Không có đề xuất nào chờ bạn duyệt'}${mine?' · '+mine+' đề xuất của bạn đang chờ':''}</div></div><button class="sm ${n?'pri':''}" data-goduyet="1">Mở</button></div></div>
+   ${typeof myJobsHtml==='function'?myJobsHtml():''}`;
+  bindTop();$('#vpPlan').onclick=()=>{F.scr='plan';render()};$('#vpSale').onclick=()=>{F.scr='sale';render()}}
+function reqTrail(r){const st=[`Gửi: ${esc(r.by||'')} · ${esc(hm(r.at))}`];
+  if(r.tpBy)st.push(`Trưởng phòng ${esc(r.tpBy)}: ${r.tpOk?'duyệt':'từ chối'}${r.tpNote?' ('+esc(r.tpNote)+')':''}`);else if(r.status==='cho_tp')st.push('Trưởng phòng: đang chờ');
+  if(r.needGd){if(r.gdBy)st.push(`Giám đốc ${esc(r.gdBy)}: ${r.gdOk?'duyệt':'từ chối'}${r.gdNote?' ('+esc(r.gdNote)+')':''}`);else if(r.status!=='tuchoi')st.push('Giám đốc: '+(r.status==='cho_gd'?'đang chờ':'sau trưởng phòng'))}
+  return st.join(' → ')}
+function reqCard(r,act){const items=r.items||[];
+  return `<div class="card" style="margin-bottom:10px"><div class="row"><span class="tag">${esc(RQT[r.type]||'Đề xuất')}</span><span class="sp"></span><span class="${rqCls(r.status)}">${esc(RQS[r.status]||'')}</span></div><div style="font-weight:800;margin-top:6px">${esc(r.title||'')}</div>
+   ${r.customerId?`<div class="meta">${esc(custName(r.customerId))}</div>`:''}${r.detail?`<div style="margin-top:4px;white-space:pre-line">${esc(r.detail)}</div>`:''}
+   ${items.length?`<div class="scroll" style="margin-top:6px"><table><thead><tr><th>Thiết bị, vật tư</th><th>Hãng</th><th>Model · kích cỡ</th><th class="n">SL</th></tr></thead><tbody>${items.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.brand||'')}</td><td>${esc(x.spec||'')}</td><td class="n">${esc(x.qty)} ${esc(x.unit||'')}</td></tr>`).join('')}</tbody></table></div>`:''}
+   ${r.makeProject?`<div class="meta">Duyệt xong tự tạo công trình trong Danh mục${r.projectId?' (đã tạo)':''}</div>`:''}
+   <div class="meta" style="margin-top:6px">${reqTrail(r)}</div>
+   ${act&&canApprove(r)?`<label for="rn-${esc(r.id)}">Ý kiến (không bắt buộc)</label><input id="rn-${esc(r.id)}"><div class="row" style="margin-top:8px"><span class="sp"></span><button class="sm" data-rno="${esc(r.id)}">Từ chối</button><button class="pri sm" data-rok="${esc(r.id)}">Duyệt${r.status==='cho_tp'&&r.needGd?' → chuyển giám đốc':''}</button></div>`:''}</div>`}
+function saleGd(){const list=S.reqs.filter(r=>vpOpen()||r.by===F.me||isManager(F.me)).sort((a,b)=>(b.at||0)-(a.at||0));
+  return `<p class="note">Sale gửi đề xuất (mua hàng dự phòng, hợp đồng cần triển khai, việc khác). Trưởng phòng duyệt trước; việc có đánh dấu "Cần giám đốc duyệt" (mặc định với mua hàng) chuyển tiếp lên Giám đốc.</p>
+   <div class="row" style="margin-bottom:10px"><button class="pri" id="gdAdd">+ Đề xuất mới</button><span class="sp"></span><span class="meta">Gửi mua hàng ở tab 3, gửi hợp đồng ở tab 1 (mở hợp đồng → Gửi duyệt).</span></div>
+   ${list.map(r=>`<div data-rq="${esc(r.id)}" style="cursor:pointer">${reqCard(r,false)}</div>`).join('')||'<div class="empty">Chưa có đề xuất nào.</div>'}`}
+function reqForm(r){r=r||{type:'khac'};const isNew=!r.id,edit=isNew||(r.status==='cho_tp'&&r.by===F.me);
+  if(!edit){openDlg('Đề xuất · '+(r.title||''),reqCard(r,true),'HT10.6');bindReqActs($('#dlgB'));return}
+  const items=(r.items||[]).map(x=>({...x}));
+  openDlg(isNew?'Đề xuất gửi duyệt':'Đề xuất (sửa)',`<form id="rqf"><div class="f2"><div><label for="rqT">Loại</label><select id="rqT">${Object.entries(RQT).map(([k,v])=>`<option value="${k}" ${k===r.type?'selected':''}>${v}</option>`).join('')}</select></div><div><label for="rqC">Khách hàng</label><select id="rqC"><option value="">Không chọn</option>${custOptions(r.customerId)}</select></div></div>
+   <label for="rqN">Tiêu đề</label><input id="rqN" required value="${esc(r.title||'')}" placeholder="Ví dụ: Mua 20 đầu báo khói Hochiki cho đợt BD quý 1">
+   <label for="rqD">Nội dung, lý do</label><textarea id="rqD" rows="3">${esc(r.detail||'')}</textarea>
+   ${items.length?`<label>Danh sách (sửa số lượng nếu cần, để 0 để bỏ)</label><div class="scroll"><table><thead><tr><th>Thiết bị</th><th>Hãng · kích cỡ</th><th class="n">SL</th></tr></thead><tbody>${items.map((x,i)=>`<tr><td>${esc(x.name)}</td><td>${esc([x.brand,x.spec].filter(Boolean).join(' · '))}</td><td class="n"><input data-iq="${i}" inputmode="decimal" style="width:70px;min-height:0" value="${esc(x.qty)}"> ${esc(x.unit||'')}</td></tr>`).join('')}</tbody></table></div>`:''}
+   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="rqG" style="width:auto;min-height:0" ${r.needGd?'checked':''}> Cần Giám đốc duyệt sau trưởng phòng</label>
+   ${r.contractId?`<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="rqP" style="width:auto;min-height:0" ${r.makeProject?'checked':''}> Duyệt xong tự tạo công trình trong Danh mục (cho mr Linh phân việc)</label>`:''}
+   <div class="row" style="margin-top:14px">${isNew?'':'<button type="button" class="sm" id="rqX">Rút đề xuất</button>'}<span class="sp"></span><button class="pri" type="submit">${isNew?'Gửi duyệt':'Lưu'}</button></div></form>`,'HT10.6');
+  $('#rqf').onsubmit=async e=>{e.preventDefault();for(const inp of document.querySelectorAll('[data-iq]'))items[+inp.dataset.iq].qty=+String(inp.value).replace(',','.')||0;
+    const needGd=$('#rqG').checked,boss=(S.settings.managers||['Linh']).includes(F.me);
+    const out={...r,type:$('#rqT').value,customerId:$('#rqC').value,title:$('#rqN').value.trim(),detail:$('#rqD').value.trim(),items:items.filter(x=>x.qty>0),needGd,makeProject:!!($('#rqP')&&$('#rqP').checked)};delete out.id;
+    if(isNew){Object.assign(out,{by:F.me,at:Date.now(),status:boss?(needGd?'cho_gd':'duyet'):'cho_tp'});if(boss)Object.assign(out,{tpBy:F.me,tpOk:true,tpAt:Date.now(),tpNote:'Trưởng phòng tự gửi'})}
+    closeDlg();
+    if(isNew){let ref=null;await guard((async()=>{ref=await S.db.collection('requests').add(out)})(),out.status==='duyet'?'Đã lưu (trưởng phòng tự gửi, không cần duyệt)':'Đã gửi duyệt');if(ref&&out.status==='duyet')await afterApprove({id:ref.id,...out})}
+    else await guard(S.db.doc('requests/'+r.id).set(out),'Đã lưu')};
+  const x=$('#rqX');if(x)x.onclick=async()=>{if(x.dataset.ok!=='1'){x.dataset.ok='1';x.textContent='Bấm lần nữa để rút';return}closeDlg();await guard(S.db.doc('requests/'+r.id).delete(),'Đã rút đề xuất')}}
+async function afterApprove(r){if(!r.makeProject||r.projectId||!r.contractId)return;const c=S.contracts.find(x=>x.id===r.contractId);if(!c)return;const cu=S.cust[c.customerId]||{};
+  const p={name:'Ctrình '+(cu.name||'').replace(/^(Cty|Công ty)\s+/i,''),type:/thi công/i.test(c.type||'')?'Thi công':(c.type||'Thi công'),status:'dang',customerId:c.customerId,address:cu.address||'',mapUrl:cu.mapUrl||'',start:c.from||today(),endPlan:c.to||'',volume:c.scope||'',contractId:c.id,createdBy:F.me,updatedAt:Date.now()};
+  try{const ref=await S.db.collection('projects').add(p);await S.db.doc('requests/'+r.id).update({projectId:ref.id});toast('Đã tạo công trình '+p.name)}catch(e){toast('Chưa tạo được công trình')}}
+function bindReqActs(root){
+  for(const b of root.querySelectorAll('[data-rok],[data-rno]'))b.onclick=async()=>{const id=b.dataset.rok||b.dataset.rno,ok=!!b.dataset.rok;const r=S.reqs.find(x=>x.id===id);if(!r||!canApprove(r))return;
+    const note=(($('#rn-'+id)||{}).value||'').trim(),lv=r.status==='cho_tp'?'tp':'gd';
+    if(!ok&&!note){toast('Ghi lý do từ chối vào ô Ý kiến');const n=$('#rn-'+id);if(n)n.focus();return}
+    const st=!ok?'tuchoi':lv==='tp'&&r.needGd?'cho_gd':'duyet';
+    const up={status:st,[lv+'By']:F.me,[lv+'Ok']:ok,[lv+'At']:Date.now(),[lv+'Note']:note};if($('#dlg').open)closeDlg();
+    await guard(S.db.doc('requests/'+id).update(up),ok?(st==='cho_gd'?'Đã duyệt, chuyển giám đốc':'Đã duyệt'):'Đã từ chối');if(st==='duyet')await afterApprove({...r,...up})}}
+function rDuyet(top){const el=$('#fieldApp');subReq();if(!S.contracts.length&&typeof subSale==='function')subSale();F.dq=F.dq||'cho';
+  const f={cho:r=>r.status==='cho_tp'||r.status==='cho_gd',duyet:r=>r.status==='duyet',tuchoi:r=>r.status==='tuchoi',all:()=>true}[F.dq];
+  const list=S.reqs.filter(f).sort((a,b)=>canApprove(b)-canApprove(a)||(b.at||0)-(a.at||0));
+  el.innerHTML=top+`<div class="row"><h2 class="sp" style="margin:0">Duyệt đề xuất</h2>${(!vpOpen()&&!isManager(F.me))?'':'<button class="sm" id="dqMgr">Người duyệt</button>'}</div>
+   <p class="note">Trưởng phòng duyệt mọi đề xuất của sale. Đề xuất đánh dấu "Cần Giám đốc duyệt" (mặc định với mua hàng) sau đó chuyển lên Giám đốc. Từ chối phải ghi lý do; người gửi nhận thông báo.</p>
+   <div class="seg" style="margin:10px 0">${[['cho','Đang chờ'],['duyet','Đã duyệt'],['tuchoi','Từ chối'],['all','Tất cả']].map(([k,t])=>`<button class="sm ${F.dq===k?'on':''}" data-dq="${k}">${t}${k==='cho'?' ('+S.reqs.filter(r=>r.status==='cho_tp'||r.status==='cho_gd').length+')':''}</button>`).join('')}</div>
+   ${list.map(r=>reqCard(r,true)).join('')||'<div class="empty">Không có đề xuất nào.</div>'}`;
+  bindTop();for(const b of el.querySelectorAll('[data-dq]'))b.onclick=()=>{F.dq=b.dataset.dq;render()};bindReqActs(el);const m=$('#dqMgr');if(m)m.onclick=apprDlg}
+function apprDlg(){const st=S.settings;openDlg('Người duyệt, phân quyền',`<label for="apT">Trưởng phòng (chia việc, duyệt đề xuất của sale): mỗi dòng một tên</label><textarea id="apT" rows="3">${esc((st.managers||['Linh']).join('\n'))}</textarea>
+   <label for="apG">Giám đốc (duyệt bước cuối)</label><textarea id="apG" rows="2">${esc((st.directors||[]).join('\n'))}</textarea>
+   <label for="apS">Anh em sale (vào mục Anh em sale)</label><textarea id="apS" rows="3">${esc((st.sales||[]).join('\n'))}</textarea>
+   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="apOn" style="width:auto;min-height:0" ${st.permOn?'checked':''}> Bật phân quyền (tắt chế độ xem thử: chỉ người có tên ở trên mới vào được)</label>
+   <div class="row" style="margin-top:12px"><span class="sp"></span><button class="pri" id="apOk">Lưu</button></div>`,'HT11.1');
+  const L=id=>$(id).value.split('\n').map(x=>x.trim()).filter(Boolean);
+  $('#apOk').onclick=async()=>{const d={...S.settings,managers:L('#apT'),directors:L('#apG'),sales:L('#apS'),permOn:$('#apOn').checked};closeDlg();await guard(S.db.doc('settings/main').set(d),'Đã lưu')}}
 function rProj(top){const el=$('#fieldApp');if(!isManager(F.me)){F.scr='att';return rAtt(top)}
   const all=S.projects.slice().sort((a,b)=>(a.status==='xong')-(b.status==='xong')||(a.endPlan||'9').localeCompare(b.endPlan||'9')||a.name.localeCompare(b.name,'vi'));
   const show=F.projAll?all:all.filter(p=>p.status!=='xong');const late=all.filter(p=>projStatus(p).c==='bad-t').length;
@@ -1887,7 +1999,7 @@ function people(){return[...new Set([...(S.settings.leads||[]),...(S.settings.wo
 /* ---------- field app (#hien-truong) ---------- */
 const F={stab:'hd',scust:'',sYear:new Date().getFullYear(),sPct:10,me:'',mode:'',scr:'att',site:'',month:today().slice(0,7),day:'',pday:today()};
 try{F.me=localStorage.getItem('atp-me')||'';F.mode=localStorage.getItem('atp-mode')||'';F.khoi=localStorage.getItem('atp-khoi')||''}catch(e){}
-if(F.khoi==='vp')F.scr='plan';
+if(F.khoi==='vp')F.scr='vphome';
 const remember=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 function myAtt(){const a=S.att.find(x=>x.worker===F.me);const q=queue().filter(x=>x.worker===F.me&&x.date===today());if(!q.length)return a;
   return{...(a||{date:today(),worker:F.me}),entries:[...((a&&a.entries)||[]),...q.map(x=>({...x.entry,queued:true}))].sort((x,y)=>x.at-y.at)}}
@@ -1920,30 +2032,32 @@ function remindTick(){const r=remindDue(),k=r?r.slot:'';
   if(k!==remLast){remLast=k;if(F.scr==='att'&&!$('#dlg').open)render()}}
 setInterval(remindTick,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(remindTick,800)});setTimeout(remindTick,3000);
 window.addEventListener('online',()=>setTimeout(flushQueue,1500));setInterval(flushQueue,60000);
-const FSCR={1:'Đăng nhập',2:'Chấm công',3:'Chọn Bảo dưỡng / Thi công',4:'Trang làm việc',5:'Báo cáo đầu cánh',6:'Vật tư, bản vẽ, vị trí',7:'Lịch tuần dự kiến',8:'Phân việc',9:'Danh mục công trình',10:'Anh em sale','2.1':'Bảng công tháng'};
+const FSCR={1:'Đăng nhập',2:'Chấm công',3:'Chọn Bảo dưỡng / Thi công',4:'Trang làm việc',5:'Báo cáo đầu cánh',6:'Vật tư, bản vẽ, vị trí',7:'Lịch tuần dự kiến',8:'Phân việc',9:'Danh mục công trình',10:'Anh em sale',11:'Duyệt đề xuất','1.1':'Khối văn phòng','2.1':'Bảng công tháng'};
 const VSCR={home:'VP1 · Hôm nay',tickets:'VP2 · Báo hỏng',plan:'VP3 · Lịch điều phối',cust:'VP4 · Khách hàng',field:'VP5 · Báo cáo hiện trường'};
-function badge(){const n=!F.me?1:F.scr==='att'?2:F.scr==='sheet'?'2.1':F.scr==='week'?7:F.scr==='plan'?8:F.scr==='proj'?9:F.scr==='sale'?10:!F.mode?3:F.scr==='report'?5:F.scr==='info'?6:4;$('#scrN').textContent=isField()?(F.khoi?'HT'+n+' · '+FSCR[n]:'HT1 · Chọn khối'):VSCR[S.view]}
+function badge(){const n=!F.me?1:F.scr==='att'?2:F.scr==='sheet'?'2.1':F.scr==='week'?7:F.scr==='plan'?8:F.scr==='proj'?9:F.scr==='sale'?10:F.scr==='duyet'?11:F.scr==='vphome'?'1.1':!F.mode?3:F.scr==='report'?5:F.scr==='info'?6:4;$('#scrN').textContent=isField()?(F.khoi?'HT'+n+' · '+FSCR[n]:'HT1 · Chọn khối'):VSCR[S.view]}
 function rFieldApp(){
   badge();subMine();
   const el=$('#fieldApp');const d=new Date();
   if(!F.khoi){
     el.innerHTML=`<h2 style="margin-bottom:0">Chào mừng đến An Toàn Phát</h2><div class="meta">Chọn khối của bạn để vào đúng phần việc</div>
-     <div class="big" style="grid-template-columns:1fr"><button class="tc" data-k="ct">Khối anh em công trình<small>Chấm công, báo cáo công việc ở công trình</small></button><button class="bd" data-k="vp" style="background:var(--gold);border-color:var(--gold);color:#1f2170">Khối văn phòng<small>Danh mục công trình, phân việc (trưởng phòng sale, mr Linh)</small></button></div>`;
-    for(const b of el.querySelectorAll('[data-k]'))b.onclick=()=>{F.khoi=b.dataset.k;remember('atp-khoi',F.khoi);F.scr=F.khoi==='vp'?'plan':'att';render()};return;
+     <div class="big" style="grid-template-columns:1fr"><button class="tc" data-k="ct">Khối anh em công trình<small>Chấm công, báo cáo công việc ở công trình</small></button><button class="bd" data-k="vp" style="background:var(--gold);border-color:var(--gold);color:#1f2170">Khối văn phòng<small>Trưởng phòng chia việc · Anh em sale</small></button></div>`;
+    for(const b of el.querySelectorAll('[data-k]'))b.onclick=()=>{F.khoi=b.dataset.k;remember('atp-khoi',F.khoi);F.scr=F.khoi==='vp'?'vphome':'att';render()};return;
   }
   if(!F.me){
     el.innerHTML=`<div class="row"><span class="tag">${F.khoi==='vp'?'Khối văn phòng':'Khối anh em công trình'}</span><span class="sp"></span><button class="sm" id="fmK">Đổi khối</button></div><h2>Bạn là ai?</h2><p class="note">App lấy sẵn tên theo tài khoản đang đăng nhập. Sửa lại nếu cần, máy sẽ nhớ.</p>
      <label for="fmN">Tên</label><input id="fmN" list="pplL" placeholder="Gõ hoặc chọn tên"><datalist id="pplL">${people().map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
      <div class="row" style="margin-top:12px"><span class="sp"></span><button class="pri" id="fmOk">Tiếp tục</button></div>`;
     $('#fmK').onclick=()=>{F.khoi='';remember('atp-khoi','');render()};
-    $('#fmOk').onclick=()=>{const v=$('#fmN').value.trim();if(!v)return;F.me=v;remember('atp-me',v);if(F.khoi==='vp')F.scr='plan';render()};
+    $('#fmOk').onclick=()=>{const v=$('#fmN').value.trim();if(!v)return;F.me=v;remember('atp-me',v);if(F.khoi==='vp')F.scr='vphome';render()};
     claude.use('user').then(u=>u&&u.me()).then(m=>{const i=$('#fmN');if(m&&m.name&&i&&!i.value)i.value=m.name}).catch(()=>{});return;
   }
-  const top=`<div class="row" style="margin-bottom:12px"><button class="sm ${F.scr==='att'||F.scr==='sheet'?'pri':''}" id="fmAtt">Chấm công</button><button class="sm ${['home','report','info'].includes(F.scr)?'pri':''}" id="fmRep">Báo cáo công việc</button><button class="sm ${F.scr==='week'?'pri':''}" id="fmWeek">Lịch tuần dự kiến</button>${isManager(F.me)?`<button class="sm ${F.scr==='plan'||F.scr==='proj'?'pri':''}" id="fmPlan">Phân việc</button>`:''}${isSale(F.me)?`<button class="sm ${F.scr==='sale'?'pri':''}" id="fmSale">Anh em sale</button>`:''}<button class="sm" id="fmBack">‹ Quay lại</button><span class="sp"></span><button class="sm" id="fmWho">Thoát / Đổi người</button></div>`;
+  const top=`<div class="row" style="margin-bottom:12px">${F.khoi==='vp'?`<button class="sm ${F.scr==='vphome'?'pri':''}" id="fmVp">Văn phòng</button>`:''}<button class="sm ${F.scr==='att'||F.scr==='sheet'?'pri':''}" id="fmAtt">Chấm công</button><button class="sm ${['home','report','info'].includes(F.scr)?'pri':''}" id="fmRep">Báo cáo công việc</button><button class="sm ${F.scr==='week'?'pri':''}" id="fmWeek">Lịch tuần dự kiến</button>${isManager(F.me)?`<button class="sm ${F.scr==='plan'||F.scr==='proj'?'pri':''}" id="fmPlan">Phân việc</button>`:''}${isSale(F.me)?`<button class="sm ${F.scr==='sale'?'pri':''}" id="fmSale">Anh em sale</button>`:''}<button class="sm" id="fmBack">‹ Quay lại</button><span class="sp"></span><button class="sm" id="fmWho">Thoát / Đổi người</button></div>`;
   if(F.scr==='week'){el.innerHTML=top+weekHtml();bindTop();return}
   if(F.scr==='plan')return rPlanW(top);
   if(F.scr==='proj')return rProj(top);
   if(F.scr==='sale')return rSale(top);
+  if(F.scr==='vphome')return rVpHome(top);
+  if(F.scr==='duyet')return rDuyet(top);
   if(F.scr==='att')return rAtt(top);
   if(F.scr==='sheet')return rSheet(top);
   if(!F.mode){
@@ -2021,10 +2135,12 @@ async function snapMine(){
 function bindTop(){
   const el=$('#fieldApp');
   const b=$('#fmBack');if(b)b.onclick=()=>{el.dataset.v='';
-    if(F.scr==='att')return toast('Đây là màn đầu. Muốn đổi người bấm "Thoát / Đổi người"');
-    if(F.scr==='sale')F.scr=isManager(F.me)?'plan':'att';else if(F.scr==='sheet'||F.scr==='week'||F.scr==='plan')F.scr='att';else if(F.scr==='proj')F.scr='plan';else if(F.scr!=='home'){draft=null;F.scr='home'}else if(F.mode){F.mode='';remember('atp-mode','')}else F.scr='att';render()};
+    if(F.scr==='att'&&F.khoi!=='vp'||F.scr==='vphome')return toast('Đây là màn đầu. Muốn đổi người, đổi khối bấm "Thoát / Đổi người"');
+    if(F.khoi==='vp'&&['sale','plan','duyet','week','sheet','att'].includes(F.scr))F.scr='vphome';else if(F.scr==='sale')F.scr=isManager(F.me)?'plan':'att';else if(F.scr==='sheet'||F.scr==='week'||F.scr==='plan')F.scr='att';else if(F.scr==='proj')F.scr='plan';else if(F.scr!=='home'){draft=null;F.scr='home'}else if(F.mode){F.mode='';remember('atp-mode','')}else F.scr='att';render()};
   const at=$('#fmAtt');if(at)at.onclick=()=>{el.dataset.v='';draft=null;F.scr='att';render()};
   const rp=$('#fmRep');if(rp)rp.onclick=()=>{el.dataset.v='';draft=null;F.scr='home';F.mode='';remember('atp-mode','');render()};
+  const vp=$('#fmVp');if(vp)vp.onclick=()=>{el.dataset.v='';draft=null;F.scr='vphome';render()};
+  for(const g of el.querySelectorAll('[data-goduyet]'))g.onclick=()=>{el.dataset.v='';draft=null;F.scr='duyet';render()};
   const sl=$('#fmSale');if(sl)sl.onclick=()=>{el.dataset.v='';draft=null;F.scr='sale';render()};
   const pl=$('#fmPlan');if(pl)pl.onclick=()=>{el.dataset.v='';draft=null;F.scr='plan';render()};
   const wk=$('#fmWeek');if(wk)wk.onclick=()=>{el.dataset.v='';draft=null;F.scr='week';render()};
@@ -2451,7 +2567,7 @@ async function exportMonth(month){
 }
 
 /* ---------- dialog ---------- */
-const DLGN=[['Hợp đồng mới','HT10.1'],['Sửa hợp đồng','HT10.1'],['Thêm thiết bị','HT10.2'],['Sửa thiết bị','HT10.2'],['Ghi thay thế','HT10.3'],['Sửa thay thế','HT10.3'],['Dán hãng','HT10.4'],['Người làm sale','HT10.5'],['Ảnh phân việc','HT8.2'],['Phân việc','HT8.1'],['Sửa phân việc','HT8.1'],['Chép phân việc','HT8.3'],['Công trình mới','HT9.1'],['Sửa công trình','HT9.1'],['Người được phân việc','HT9.2'],['Ảnh báo cáo','HT5.2'],['Gửi đơn','HT2.4'],['Chốt công','VP5.9'],['Cài đặt chấm công','VP5.10'],['Xin nghỉ','HT2.4'],['Sửa công','VP5.7'],['Ngày lễ','VP5.8'],['Bảng chấm công tháng','VP5.6'],['Báo hỏng mới','VP2.1'],['Kết quả xử lý','VP2.2'],['Sửa việc','VP3.1'],['Thêm việc','VP3.1'],['Chép lịch','VP3.2'],['Copy lịch','VP3.3'],['Sửa khách hàng','VP4.2'],['Khách hàng mới','VP4.2'],['Dán vật tư','VP4.3'],['Dán thiết bị','VP4.3'],['Danh sách thợ phụ','VP5.1'],['Sửa thợ phụ','VP5.2'],['Thêm thợ phụ','VP5.2'],['Lịch sử báo cáo 30','VP5.3'],['Lưu Excel','VP5.4'],['Báo cáo ','VP5.5'],['Chọn công trình','HT4.1'],['Đã gửi báo cáo','HT5.1'],['Tăng ca thợ phụ','HT3.1'],['Chi tiết ngày','HT2.2'],['Ảnh chấm công','HT2.3']];
+const DLGN=[['Đề xuất','HT10.6'],['Người duyệt','HT11.1'],['Hợp đồng mới','HT10.1'],['Sửa hợp đồng','HT10.1'],['Thêm thiết bị','HT10.2'],['Sửa thiết bị','HT10.2'],['Ghi thay thế','HT10.3'],['Sửa thay thế','HT10.3'],['Dán hãng','HT10.4'],['Người làm sale','HT10.5'],['Ảnh phân việc','HT8.2'],['Phân việc','HT8.1'],['Sửa phân việc','HT8.1'],['Chép phân việc','HT8.3'],['Công trình mới','HT9.1'],['Sửa công trình','HT9.1'],['Người được phân việc','HT9.2'],['Ảnh báo cáo','HT5.2'],['Gửi đơn','HT2.4'],['Chốt công','VP5.9'],['Cài đặt chấm công','VP5.10'],['Xin nghỉ','HT2.4'],['Sửa công','VP5.7'],['Ngày lễ','VP5.8'],['Bảng chấm công tháng','VP5.6'],['Báo hỏng mới','VP2.1'],['Kết quả xử lý','VP2.2'],['Sửa việc','VP3.1'],['Thêm việc','VP3.1'],['Chép lịch','VP3.2'],['Copy lịch','VP3.3'],['Sửa khách hàng','VP4.2'],['Khách hàng mới','VP4.2'],['Dán vật tư','VP4.3'],['Dán thiết bị','VP4.3'],['Danh sách thợ phụ','VP5.1'],['Sửa thợ phụ','VP5.2'],['Thêm thợ phụ','VP5.2'],['Lịch sử báo cáo 30','VP5.3'],['Lưu Excel','VP5.4'],['Báo cáo ','VP5.5'],['Chọn công trình','HT4.1'],['Đã gửi báo cáo','HT5.1'],['Tăng ca thợ phụ','HT3.1'],['Chi tiết ngày','HT2.2'],['Ảnh chấm công','HT2.3']];
 function openDlg(t,h,code){code=code||(DLGN.find(([k])=>t.startsWith(k))||[])[1]||'';$('#dlgN').textContent=code;$('#dlgN').hidden=!code;$('#dlgT').textContent=t;$('#dlgB').innerHTML=h;const d=$('#dlg');if(!d.open)d.showModal()}
 function closeDlg(){$('#dlg').close()}
 $('#dlgX').onclick=closeDlg;
