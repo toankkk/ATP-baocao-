@@ -1543,10 +1543,14 @@ function helperForm(h){
 }
 
 /* ---------- Phân việc (HT8) và Danh mục công trình (HT9) ---------- */
-function isSale(n){return!!n&&(isManager(n)||(S.settings.sales||[]).includes(n))}
+const KHN={ct:'Khối anh em công trình',vp:'Khối văn phòng',kho:'Kho và tồn kho'};
+function myKhoi(n){if(window.ATP_MY_KHOI)return window.ATP_MY_KHOI()||[];const a=(S.settings.access||{})[n];return Array.isArray(a)?a:[]}
+function canKhoi(k,n){n=n===undefined?F.me:n;if(!n)return true;const l=myKhoi(n);return!l.length||l.includes(k)}
+function canAdminAcc(){return window.ATP_IS_OFFICE?window.ATP_IS_OFFICE():((S.settings.managers||['Linh']).includes(F.me)||(S.settings.directors||[]).includes(F.me))}
+function isSale(n){return!!n&&canKhoi('vp',n)&&(isManager(n)||(S.settings.sales||[]).includes(n))}
 function vpOpen(){return F.khoi==='vp'&&!S.settings.permOn}
 function isDirector(n){return!!n&&(vpOpen()||(S.settings.directors||[]).includes(n))}
-function isManager(n){return!!n&&(vpOpen()||(window.ATP_IS_OFFICE&&window.ATP_IS_OFFICE())||(S.settings.managers||['Linh']).includes(n))}
+function isManager(n){return!!n&&canKhoi('vp',n)&&(vpOpen()||(window.ATP_IS_OFFICE&&window.ATP_IS_OFFICE())||(S.settings.managers||['Linh']).includes(n))}
 function mainList(){const a=window.ATP_STAFF_NAMES?window.ATP_STAFF_NAMES():[];return[...new Set([...a,...people()])].sort((x,y)=>x.localeCompare(y,'vi'))}
 function hName(h){return h.alias||h.name}
 function helperList(){return S.helpers.filter(h=>h.active!==false).map(hName).sort((a,b)=>a.localeCompare(b,'vi'))}
@@ -1866,9 +1870,10 @@ function rVpHome(top){const el=$('#fieldApp');subReq();const n=myPending().lengt
    ${vpOpen()?'<div class="card" style="margin-top:10px;border:2px dashed var(--gold)"><b>Đang mở để xem thử:</b> ai vào khối văn phòng cũng mở được cả 2 mục và nút duyệt. Khi chốt giao diện sẽ bật phân quyền (ở màn Duyệt đề xuất → "Người duyệt").</div>':''}
    <div class="big" style="grid-template-columns:1fr"><button class="tc" id="vpPlan">Trưởng phòng chia việc<small>Kế hoạch tuần, phân thợ chính, thợ phụ, vật tư · danh mục công trình</small></button>
    <button class="bd" id="vpSale" style="background:var(--gold);border-color:var(--gold);color:#1f2170">Anh em sale<small>Hợp đồng · hãng thiết bị · dự phòng mua hàng · gửi duyệt (cả trưởng phòng sale)</small></button></div>
+   ${canAdminAcc()?`<div class="card" style="margin-top:12px"><div class="row"><div class="sp"><b>Cấp quyền tài khoản</b><div class="meta">Mỗi người chỉ vào được khối được cấp: công trình, văn phòng hoặc kho</div></div><button class="sm" id="vpAcc">Mở</button></div></div>`:''}
    <div class="card" style="margin-top:12px"><div class="row"><div class="sp"><b>Đề xuất gửi duyệt</b><div class="meta">${n?n+' đề xuất đang chờ bạn duyệt':'Không có đề xuất nào chờ bạn duyệt'}${mine?' · '+mine+' đề xuất của bạn đang chờ':''}</div></div><button class="sm ${n?'pri':''}" data-goduyet="1">Mở</button></div></div>
    ${typeof myJobsHtml==='function'?myJobsHtml():''}`;
-  bindTop();$('#vpPlan').onclick=()=>{F.scr='plan';render()};$('#vpSale').onclick=()=>{F.scr='sale';render()}}
+  bindTop();const ac=$('#vpAcc');if(ac)ac.onclick=()=>{if(window.ATP_IS_OFFICE){location.hash='#van-phong';toast('Vào mục Nhân sự (VP6), tích ô "Được vào" cho từng người');return}accDlg()};$('#vpPlan').onclick=()=>{F.scr='plan';render()};$('#vpSale').onclick=()=>{F.scr='sale';render()}}
 function reqTrail(r){const st=[`Gửi: ${esc(r.by||'')} · ${esc(hm(r.at))}`];
   if(r.tpBy)st.push(`Trưởng phòng ${esc(r.tpBy)}: ${r.tpOk?'duyệt':'từ chối'}${r.tpNote?' ('+esc(r.tpNote)+')':''}`);else if(r.status==='cho_tp')st.push('Trưởng phòng: đang chờ');
   if(r.needGd){if(r.gdBy)st.push(`Giám đốc ${esc(r.gdBy)}: ${r.gdOk?'duyệt':'từ chối'}${r.gdNote?' ('+esc(r.gdNote)+')':''}`);else if(r.status!=='tuchoi')st.push('Giám đốc: '+(r.status==='cho_gd'?'đang chờ':'sau trưởng phòng'))}
@@ -1920,6 +1925,15 @@ function rDuyet(top){const el=$('#fieldApp');subReq();if(!S.contracts.length&&ty
    <div class="seg" style="margin:10px 0">${[['cho','Đang chờ'],['duyet','Đã duyệt'],['tuchoi','Từ chối'],['all','Tất cả']].map(([k,t])=>`<button class="sm ${F.dq===k?'on':''}" data-dq="${k}">${t}${k==='cho'?' ('+S.reqs.filter(r=>r.status==='cho_tp'||r.status==='cho_gd').length+')':''}</button>`).join('')}</div>
    ${list.map(r=>reqCard(r,true)).join('')||'<div class="empty">Không có đề xuất nào.</div>'}`;
   bindTop();for(const b of el.querySelectorAll('[data-dq]'))b.onclick=()=>{F.dq=b.dataset.dq;render()};bindReqActs(el);const m=$('#dqMgr');if(m)m.onclick=apprDlg}
+function accDlg(){const acc={...(S.settings.access||{})};const names=[...new Set([...people(),...(S.settings.managers||['Linh']),...(S.settings.sales||[]),...(S.settings.directors||[]),...Object.keys(acc)])].filter(Boolean).sort((a,b)=>a.localeCompare(b,'vi'));
+  const row=n=>`<tr><td><b>${esc(n)}</b></td>${['ct','vp','kho'].map(k=>`<td style="text-align:center"><input type="checkbox" data-ac="${esc(n)}" value="${k}" style="width:auto;min-height:0" ${(acc[n]||[]).includes(k)?'checked':''} aria-label="${esc(n)} vào ${KHN[k]}"></td>`).join('')}</tr>`;
+  openDlg('Cấp quyền tài khoản theo khối',`<p class="note">Tích khối mỗi người được vào. Người nào chưa tích ô nào thì vào được tất cả. Ai chỉ có 1 khối thì mở app là vào thẳng khối đó.</p>
+   <div class="scroll"><table><thead><tr><th>Tên đăng nhập</th><th>Công trình</th><th>Văn phòng</th><th>Kho</th></tr></thead><tbody id="acB">${names.map(row).join('')}</tbody></table></div>
+   <div class="row" style="margin-top:8px;gap:6px"><input id="acN" placeholder="Thêm tên (ví dụ thủ kho)" style="flex:1"><button class="sm" id="acA" type="button">Thêm</button></div>
+   <p class="meta">Trên file HTML và app Claude, quyền theo tên người chọn ở "Bạn là ai". Khóa chặt bằng tài khoản và mật khẩu chỉ có ở bản web riêng (cấp ở VP6 Nhân sự).</p>
+   <div class="row" style="margin-top:12px"><span class="sp"></span><button class="pri" id="acOk">Lưu</button></div>`,'HT11.2');
+  $('#acA').onclick=()=>{const n=$('#acN').value.trim();if(!n||document.querySelector(`[data-ac="${CSS.escape(n)}"]`))return;$('#acB').insertAdjacentHTML('beforeend',row(n));$('#acN').value=''};
+  $('#acOk').onclick=async()=>{const out={};for(const c of document.querySelectorAll('[data-ac]:checked'))(out[c.dataset.ac]=out[c.dataset.ac]||[]).push(c.value);closeDlg();await guard(S.db.doc('settings/main').set({...S.settings,access:out}),'Đã lưu quyền')}}
 function apprDlg(){const st=S.settings;openDlg('Người duyệt, phân quyền',`<label for="apT">Trưởng phòng (chia việc, duyệt đề xuất của sale): mỗi dòng một tên</label><textarea id="apT" rows="3">${esc((st.managers||['Linh']).join('\n'))}</textarea>
    <label for="apG">Giám đốc (duyệt bước cuối)</label><textarea id="apG" rows="2">${esc((st.directors||[]).join('\n'))}</textarea>
    <label for="apS">Anh em sale (vào mục Anh em sale)</label><textarea id="apS" rows="3">${esc((st.sales||[]).join('\n'))}</textarea>
@@ -2131,13 +2145,18 @@ function badge(){const n=!F.me?1:F.scr==='att'?2:F.scr==='sheet'?'2.1':F.scr==='
 function rFieldApp(){
   badge();subMine();
   const el=$('#fieldApp');const d=new Date();
-  if(!F.khoi||F.khoi==='kho'){
+  if(F.khoi&&F.me&&(S.setOk||window.ATP_MY_KHOI)&&!canKhoi(F.khoi)){toast('Tài khoản '+F.me+' không được vào '+KHN[F.khoi]+'. Nhờ văn phòng cấp quyền.');F.khoi='';remember('atp-khoi','');const ko=$('#khoOv');if(ko){ko.style.display='none';document.body.style.overflow=''}}
+  if(!F.khoi&&F.me&&!F.autoK&&(S.setOk||window.ATP_MY_KHOI)){F.autoK=1;const l=myKhoi(F.me).filter(k=>KHN[k]);if(l.length===1){F.khoi=l[0];remember('atp-khoi',F.khoi);F.scr=F.khoi==='vp'?'vphome':'att'}}
+  if(!F.khoi||(F.khoi==='kho'&&F.me)){
     el.innerHTML=`<h2 style="margin-bottom:0">Chào mừng đến An Toàn Phát</h2><div class="meta">Chọn khối của bạn để vào đúng phần việc</div>
      <div class="big" style="grid-template-columns:1fr"><button class="tc" data-k="ct">Khối anh em công trình<small>Chấm công, báo cáo công việc ở công trình</small></button><button class="bd" data-k="vp" style="background:var(--gold);border-color:var(--gold);color:#1f2170">Khối văn phòng<small>Trưởng phòng chia việc · Anh em sale</small></button><button data-k="kho" style="background:#fff;border:2px solid #2e3094;color:#2e3094">Kho và tồn kho<small>Báo vật tư, xuất hàng, quét phiếu, công trình, mua hàng, tồn kho</small></button></div>`;
+    for(const b of el.querySelectorAll('[data-k]'))if(!canKhoi(b.dataset.k))b.remove();
+    if(F.me&&myKhoi(F.me).length)el.insertAdjacentHTML('beforeend',`<p class="meta" style="margin-top:10px">Tài khoản <b>${esc(F.me)}</b> được vào: ${esc(myKhoi(F.me).map(k=>KHN[k]).filter(Boolean).join(', '))}.${window.ATP_AUTH?'':' <a href="#" id="fmChg">Đổi người</a>'}</p>`);
+    const chg=$('#fmChg');if(chg)chg.onclick=e=>{e.preventDefault();F.me='';F.autoK=0;remember('atp-me','');render()};
     for(const b of el.querySelectorAll('[data-k]'))b.onclick=()=>{F.khoi=b.dataset.k;remember('atp-khoi',F.khoi);F.scr=F.khoi==='vp'?'vphome':'att';render()};if(F.khoi==='kho')openKho();return;
   }
   if(!F.me){
-    el.innerHTML=`<div class="row"><span class="tag">${F.khoi==='vp'?'Khối văn phòng':'Khối anh em công trình'}</span><span class="sp"></span><button class="sm" id="fmK">Đổi khối</button></div><h2>Bạn là ai?</h2><p class="note">App lấy sẵn tên theo tài khoản đang đăng nhập. Sửa lại nếu cần, máy sẽ nhớ.</p>
+    el.innerHTML=`<div class="row"><span class="tag">${esc(KHN[F.khoi]||'')}</span><span class="sp"></span><button class="sm" id="fmK">Đổi khối</button></div><h2>Bạn là ai?</h2><p class="note">App lấy sẵn tên theo tài khoản đang đăng nhập. Sửa lại nếu cần, máy sẽ nhớ.</p>
      <label for="fmN">Tên</label><input id="fmN" list="pplL" placeholder="Gõ hoặc chọn tên"><datalist id="pplL">${people().map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
      <div class="row" style="margin-top:12px"><span class="sp"></span><button class="pri" id="fmOk">Tiếp tục</button></div>`;
     $('#fmK').onclick=()=>{F.khoi='';remember('atp-khoi','');render()};
@@ -2664,7 +2683,7 @@ async function exportMonth(month){
 }
 
 /* ---------- dialog ---------- */
-const DLGN=[['Ảnh lịch tuần','HT7.1'],['Đề xuất','HT10.6'],['Người duyệt','HT11.1'],['Hợp đồng mới','HT10.1'],['Sửa hợp đồng','HT10.1'],['Thêm thiết bị','HT10.2'],['Sửa thiết bị','HT10.2'],['Ghi thay thế','HT10.3'],['Sửa thay thế','HT10.3'],['Dán hãng','HT10.4'],['Người làm sale','HT10.5'],['Ảnh phân việc','HT8.2'],['Phân việc','HT8.1'],['Sửa phân việc','HT8.1'],['Chép phân việc','HT8.3'],['Công trình mới','HT9.1'],['Sửa công trình','HT9.1'],['Người được phân việc','HT9.2'],['Ảnh báo cáo','HT5.2'],['Gửi đơn','HT2.4'],['Chốt công','VP5.9'],['Cài đặt chấm công','VP5.10'],['Xin nghỉ','HT2.4'],['Sửa công','VP5.7'],['Ngày lễ','VP5.8'],['Bảng chấm công tháng','VP5.6'],['Báo hỏng mới','VP2.1'],['Kết quả xử lý','VP2.2'],['Sửa việc','VP3.1'],['Thêm việc','VP3.1'],['Chép lịch','VP3.2'],['Copy lịch','VP3.3'],['Sửa khách hàng','VP4.2'],['Khách hàng mới','VP4.2'],['Dán vật tư','VP4.3'],['Dán thiết bị','VP4.3'],['Danh sách thợ phụ','VP5.1'],['Sửa thợ phụ','VP5.2'],['Thêm thợ phụ','VP5.2'],['Lịch sử báo cáo 30','VP5.3'],['Lưu Excel','VP5.4'],['Báo cáo ','VP5.5'],['Chọn công trình','HT4.1'],['Đã gửi báo cáo','HT5.1'],['Tăng ca thợ phụ','HT3.1'],['Chi tiết ngày','HT2.2'],['Ảnh chấm công','HT2.3']];
+const DLGN=[['Cấp quyền tài khoản','HT11.2'],['Ảnh lịch tuần','HT7.1'],['Đề xuất','HT10.6'],['Người duyệt','HT11.1'],['Hợp đồng mới','HT10.1'],['Sửa hợp đồng','HT10.1'],['Thêm thiết bị','HT10.2'],['Sửa thiết bị','HT10.2'],['Ghi thay thế','HT10.3'],['Sửa thay thế','HT10.3'],['Dán hãng','HT10.4'],['Người làm sale','HT10.5'],['Ảnh phân việc','HT8.2'],['Phân việc','HT8.1'],['Sửa phân việc','HT8.1'],['Chép phân việc','HT8.3'],['Công trình mới','HT9.1'],['Sửa công trình','HT9.1'],['Người được phân việc','HT9.2'],['Ảnh báo cáo','HT5.2'],['Gửi đơn','HT2.4'],['Chốt công','VP5.9'],['Cài đặt chấm công','VP5.10'],['Xin nghỉ','HT2.4'],['Sửa công','VP5.7'],['Ngày lễ','VP5.8'],['Bảng chấm công tháng','VP5.6'],['Báo hỏng mới','VP2.1'],['Kết quả xử lý','VP2.2'],['Sửa việc','VP3.1'],['Thêm việc','VP3.1'],['Chép lịch','VP3.2'],['Copy lịch','VP3.3'],['Sửa khách hàng','VP4.2'],['Khách hàng mới','VP4.2'],['Dán vật tư','VP4.3'],['Dán thiết bị','VP4.3'],['Danh sách thợ phụ','VP5.1'],['Sửa thợ phụ','VP5.2'],['Thêm thợ phụ','VP5.2'],['Lịch sử báo cáo 30','VP5.3'],['Lưu Excel','VP5.4'],['Báo cáo ','VP5.5'],['Chọn công trình','HT4.1'],['Đã gửi báo cáo','HT5.1'],['Tăng ca thợ phụ','HT3.1'],['Chi tiết ngày','HT2.2'],['Ảnh chấm công','HT2.3']];
 function openDlg(t,h,code){code=code||(DLGN.find(([k])=>t.startsWith(k))||[])[1]||'';$('#dlgN').textContent=code;$('#dlgN').hidden=!code;$('#dlgT').textContent=t;$('#dlgB').innerHTML=h;const d=$('#dlg');if(!d.open)d.showModal()}
 function closeDlg(){$('#dlg').close()}
 $('#dlgX').onclick=closeDlg;
@@ -2689,7 +2708,7 @@ function err(e){$('#sync').textContent=e&&e.code==='revoked'?'Mất kết nối 
   db.collection('tickets').orderBy('createdAt','desc').limit(300).onSnapshot(s=>{S.tickets=s.docs.map(d=>({id:d.id,...d.data()}));render()},err);
   db.collection('leaves').onSnapshot(s=>{S.leaves=s.docs.map(d=>({id:d.id,...d.data()}));render()},err);
   db.collection('helpers').onSnapshot(s=>{S.helpers=s.docs.map(d=>({id:d.id,...d.data()}));render()},err);
-  db.doc('settings/main').onSnapshot(s=>{S.settings=s.exists?s.data():{leads:[],areas:[]};render()},err);
+  db.doc('settings/main').onSnapshot(s=>{S.settings=s.exists?s.data():{leads:[],areas:[]};S.setOk=true;render()},err);
   db.collection('projects').onSnapshot(s=>{S.projects=s.docs.map(d=>({id:d.id,...d.data()}));render()},err);subMyJobs();
   subJobs();subReports();subWeek();
   let lastDay=today();
