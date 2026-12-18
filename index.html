@@ -2004,6 +2004,22 @@ function rRun(top){const el=$('#fieldApp');F.rday=F.rday||today();const lo=addDa
    <div class="card scroll"><table><thead><tr><th>Ngày</th><th>Thứ</th><th class="n">Số việc</th><th class="n">Công trình</th></tr></thead><tbody>${hist.map(h=>`<tr data-rd="${h.x}" style="cursor:pointer;${h.x===d?'background:var(--soft,#eef)':''}${parseYmd(h.x).getDay()===0?';color:var(--mute)':''}"><td><b>${esc(dmy(h.x))}</b></td><td>${thu(h.x)}</td><td class="n">${h.n||''}</td><td class="n">${h.c||''}</td></tr>`).join('')}</tbody></table></div>`;
   bindTop();const go=x=>{F.rday=x;render()};$('#rnPrev').onclick=()=>go(addDays(d,-1));$('#rnNext').onclick=()=>go(addDays(d,1));$('#rnNow').onclick=()=>go(today());$('#rnD').onchange=e=>{if(e.target.value)go(e.target.value)};
   const m=$('#rnMine');if(m)m.onchange=()=>{F.runMine=m.checked;render()};for(const tr of el.querySelectorAll('[data-rd]'))tr.onclick=()=>{go(tr.dataset.rd);window.scrollTo(0,0)}}
+/* ---------- HT13 Kho và tồn kho: app kho của công ty chạy bên trong, dữ liệu chung (collection kho_*) ---------- */
+async function khoHtml(){const b64=window.ATP_KHO_GZ;if(!b64)throw new Error('nokho');const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+  if(typeof DecompressionStream==='undefined')throw new Error('old');return await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}
+const khoDb=db=>({collection:n=>db.collection('kho_'+n),doc:p=>db.doc('kho_'+p)});
+async function khoSyncProjects(){if(!S.db||!S.projects.length)return;try{const q=await S.db.collection('kho_projects').get();const have=new Set(q.docs.map(d=>d.id));const ST={dang:'Đang thi công',tamdung:'Tạm dừng',xong:'Đã xong'};
+  for(const p of S.projects){if(have.has(p.id))continue;await S.db.collection('kho_projects').doc(p.id).set({id:p.id,name:p.name,customer:custName(p.customerId)||'',kind:p.type||'Thi công',lead:p.lead||'',sale:'',value:'',status:ST[p.status]||'Đang thi công',start:p.start||'',end:p.endPlan||'',note:'Lấy từ Danh mục công trình',phases:[],design:[],site:[],reasons:{},createdAt:new Date().toISOString(),fromPlan:true})}}catch(e){console.warn(e)}}
+async function openKho(){let ov=$('#khoOv');
+  if(!ov){ov=document.createElement('div');ov.id='khoOv';ov.style.cssText='position:fixed;inset:0;z-index:60;background:#eef0f7;display:flex;flex-direction:column';
+    ov.innerHTML=`<div style="background:#1f2170;color:#e9c75a;display:flex;align-items:center;gap:8px;padding:6px 10px;font-weight:800"><button class="sm" id="khoBack">‹ An Toàn Phát</button><span style="flex:1">Kho và tồn kho</span><span style="background:#fff;color:#2e3094;border-radius:99px;padding:2px 10px;font-size:12px">HT13 · Kho</span></div><iframe id="khoFr" title="Kho và tồn kho" style="flex:1;border:0;width:100%;background:#fff"></iframe>`;
+    document.body.appendChild(ov);$('#khoBack').onclick=closeKho}
+  ov.style.display='flex';document.body.style.overflow='hidden';const fr=$('#khoFr');if(fr.dataset.ok)return;fr.dataset.ok='1';
+  try{if(!window.ATP_KHO_GZ&&document.readyState==='loading')await new Promise(r=>window.addEventListener('DOMContentLoaded',r,{once:true}));const html=await khoHtml();
+    const C=window.claude;window.ATP_KHO_CLAUDE={use:async cap=>{if(cap==='db'){const db=S.db||(C&&await C.use('db'));return db?khoDb(db):null}if(cap==='desktop')return null;return C?C.use(cap):null}};
+    khoSyncProjects();const d=fr.contentWindow.document;d.open();d.write(html);d.close()}
+  catch(e){fr.dataset.ok='';const m=e&&e.message;toast(m==='old'?'Máy này cần cập nhật trình duyệt để mở app kho':m==='nokho'?'Bản thử công khai không có app kho (danh mục vật tư là dữ liệu nội bộ). Hãy mở file HTML hoặc app Claude.':'Chưa mở được app kho');if(m==='nokho')setTimeout(closeKho,50);console.error(e)}}
+function closeKho(){const ov=$('#khoOv');if(ov)ov.style.display='none';document.body.style.overflow='';F.khoi='';remember('atp-khoi','');render()}
 function rProj(top){const el=$('#fieldApp');if(!isManager(F.me)){F.scr='att';return rAtt(top)}
   const all=S.projects.slice().sort((a,b)=>(a.status==='xong')-(b.status==='xong')||(a.endPlan||'9').localeCompare(b.endPlan||'9')||a.name.localeCompare(b.name,'vi'));
   const show=F.projAll?all:all.filter(p=>p.status!=='xong');const late=all.filter(p=>projStatus(p).c==='bad-t').length;
@@ -2115,10 +2131,10 @@ function badge(){const n=!F.me?1:F.scr==='att'?2:F.scr==='sheet'?'2.1':F.scr==='
 function rFieldApp(){
   badge();subMine();
   const el=$('#fieldApp');const d=new Date();
-  if(!F.khoi){
+  if(!F.khoi||F.khoi==='kho'){
     el.innerHTML=`<h2 style="margin-bottom:0">Chào mừng đến An Toàn Phát</h2><div class="meta">Chọn khối của bạn để vào đúng phần việc</div>
-     <div class="big" style="grid-template-columns:1fr"><button class="tc" data-k="ct">Khối anh em công trình<small>Chấm công, báo cáo công việc ở công trình</small></button><button class="bd" data-k="vp" style="background:var(--gold);border-color:var(--gold);color:#1f2170">Khối văn phòng<small>Trưởng phòng chia việc · Anh em sale</small></button></div>`;
-    for(const b of el.querySelectorAll('[data-k]'))b.onclick=()=>{F.khoi=b.dataset.k;remember('atp-khoi',F.khoi);F.scr=F.khoi==='vp'?'vphome':'att';render()};return;
+     <div class="big" style="grid-template-columns:1fr"><button class="tc" data-k="ct">Khối anh em công trình<small>Chấm công, báo cáo công việc ở công trình</small></button><button class="bd" data-k="vp" style="background:var(--gold);border-color:var(--gold);color:#1f2170">Khối văn phòng<small>Trưởng phòng chia việc · Anh em sale</small></button><button data-k="kho" style="background:#fff;border:2px solid #2e3094;color:#2e3094">Kho và tồn kho<small>Báo vật tư, xuất hàng, quét phiếu, công trình, mua hàng, tồn kho</small></button></div>`;
+    for(const b of el.querySelectorAll('[data-k]'))b.onclick=()=>{F.khoi=b.dataset.k;remember('atp-khoi',F.khoi);F.scr=F.khoi==='vp'?'vphome':'att';render()};if(F.khoi==='kho')openKho();return;
   }
   if(!F.me){
     el.innerHTML=`<div class="row"><span class="tag">${F.khoi==='vp'?'Khối văn phòng':'Khối anh em công trình'}</span><span class="sp"></span><button class="sm" id="fmK">Đổi khối</button></div><h2>Bạn là ai?</h2><p class="note">App lấy sẵn tên theo tài khoản đang đăng nhập. Sửa lại nếu cần, máy sẽ nhớ.</p>
